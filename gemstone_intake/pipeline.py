@@ -386,7 +386,17 @@ def run_pipeline_live(
             # --- 1. Fetch cert image (sequential, rate-limited) ------------
             print(f"[pipeline] row {i}/{total}: fetching AGL report {report_no!r}", flush=True)
             try:
-                img_bytes, ext = fetch_report_image(report_no, password, session=session)
+                try:
+                    img_bytes, ext = fetch_report_image(report_no, password, session=session)
+                except Exception:
+                    # Excel stores a numeric Password cell without its leading zero
+                    # (0944 -> 944). AGL passwords are 4 digits, so retry once padded.
+                    if isinstance(password_raw, (int, float)) and len(password) < 4:
+                        padded = password.zfill(4)
+                        print(f"[pipeline] retrying {report_no!r} with zero-padded password", flush=True)
+                        img_bytes, ext = fetch_report_image(report_no, padded, session=session)
+                    else:
+                        raise
                 print(f"[pipeline] fetched {len(img_bytes)} bytes, ext={ext}", flush=True)
             except Exception as e:
                 print(f"[pipeline] AGL fetch FAILED for {report_no}: {type(e).__name__}: {e}", flush=True)

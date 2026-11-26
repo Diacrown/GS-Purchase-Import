@@ -195,3 +195,34 @@ def test_bad_pcs_and_type_rejected_with_row_number(tmp_path):
 
 def test_output_columns_unchanged():
     assert len(GS_BULK_IMPORT_COLUMNS) == 29 and GS_BULK_IMPORT_COLUMNS[10] == "Item #"
+
+
+# --- the manager's test file: blank price/FWD columns, numeric passwords ------
+
+def test_blank_price_and_fwd_are_flagged_amber_but_row_still_written(tmp_path):
+    mr = _map_blank()
+    assert mr.status == "partial"
+    msg = " ".join(mr.warnings)
+    assert "Unit Price" in msg and "FWD LOC" in msg and "FWD SSP" in msg
+
+
+def _map_blank():
+    return agl_to_erp_row(_report(), unit_price=None, fwd_loc=None, fwd_ssp=None)
+
+
+def test_numeric_password_retried_zero_padded(tmp_path, monkeypatch):
+    import gemstone_intake.fetch as F, gemstone_intake.vision as V
+    from gemstone_intake.pipeline import run_pipeline_live
+    seen = []
+
+    def fake_fetch(report_no, password, session=None):
+        seen.append(password)
+        if password != "0944":
+            raise RuntimeError("no report image — wrong Report No or Password?")
+        return b"img", "jpg"
+
+    monkeypatch.setattr(F, "fetch_report_image", fake_fetch)
+    monkeypatch.setattr(V, "extract_from_image", lambda img, mime: _report())
+    intake = _write_intake(tmp_path, [["0062844", 944, 100, "T", "DDX", None, None, None]])
+    res = run_pipeline_live(intake, tmp_path / "o.xlsx", delay_seconds=0, last_stock_id="T000001")
+    assert seen == ["944", "0944"] and res.rows_written == 1 and res.rows_red == 0

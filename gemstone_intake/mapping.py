@@ -174,7 +174,7 @@ def agl_to_erp_row(
     if warnings:
         status = "partial"
     # critical fields missing from the row itself → amber
-    critical = ["Color", "Shape", "ST", "Report No", "Wt", "FWD LOC", "FWD SSP"]
+    critical = ["Color", "Shape", "ST", "Report No", "Wt", "Unit Price", "FWD LOC", "FWD SSP"]
     if not needs_stock_id:      # SS Item # is assigned later by the pipeline
         critical.append("Item #")
     missing_critical = [k for k in critical if row.get(k) in (None, "", "???")]
