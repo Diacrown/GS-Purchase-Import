@@ -28,6 +28,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from openpyxl import Workbook
 
 from gemstone_intake.pipeline import run_pipeline_live, INTAKE_COLUMNS
+from gemstone_intake.stock_id import parse_last_id
 
 
 app = Flask(__name__)
@@ -57,7 +58,8 @@ def _reap_old_jobs() -> None:
             del JOBS[jid]
 
 
-def _run_job(job_id: str, intake_path: Path, out_path: Path) -> None:
+def _run_job(job_id: str, intake_path: Path, out_path: Path,
+             last_stock_id: str | None = None) -> None:
     def on_progress(current: int, total: int, report_no: str) -> None:
         with JOBS_LOCK:
             j = JOBS.get(job_id)
@@ -71,6 +73,7 @@ def _run_job(job_id: str, intake_path: Path, out_path: Path) -> None:
         result = run_pipeline_live(
             intake_path, out_path,
             delay_seconds=delay, progress=on_progress,
+            last_stock_id=last_stock_id,
         )
         file_bytes = out_path.read_bytes()
         with JOBS_LOCK:
@@ -83,6 +86,9 @@ def _run_job(job_id: str, intake_path: Path, out_path: Path) -> None:
                 "rows_written": result.rows_written,
                 "rows_amber":   result.rows_amber,
                 "rows_red":     result.rows_red,
+                "first_stock_id":     result.first_stock_id,
+                "last_stock_id":      result.last_stock_id,
+                "stock_ids_assigned": result.stock_ids_assigned,
                 "per_row":      result.per_row,
                 "file_name":    "ezjems_bulk_import.xlsx",
                 "file_b64":     base64.b64encode(file_bytes).decode("ascii"),
@@ -149,8 +155,8 @@ def template_intake():
     ws = wb.active
     ws.title = "Intake"
     ws.append(INTAKE_COLUMNS)
-    ws.append(["AGL-100001", "see AGL cert", 300.00, "T", "DDX", ""])
-    for col, width in zip("ABCDEF", [14, 14, 12, 10, 10, 12]):
+    ws.append(["AGL-100001", "see AGL cert", 300.00, "T", "DDX", "", 1, ""])
+    for col, width in zip("ABCDEFGH", [14, 14, 12, 10, 10, 12, 8, 8]):
         ws.column_dimensions[col].width = width
     wb.save(buf)
     buf.seek(0)
@@ -176,6 +182,13 @@ def run():
     if not intake:
         return jsonify({"error": "'intake' (.xlsx) file is required"}), 400
 
+    last_stock_id = (request.form.get("last_stock_id") or "").strip() or None
+    if last_stock_id:
+        try:
+            parse_last_id(last_stock_id)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+
     _reap_old_jobs()
 
     job_id = uuid.uuid4().hex[:12]
@@ -193,7 +206,7 @@ def run():
             "tmp_dir": str(tmp_dir),
         }
 
-    t = threading.Thread(target=_run_job, args=(job_id, intake_path, out_path),
+    t = threading.Thread(target=_run_job, args=(job_id, intake_path, out_path, last_stock_id),
                          daemon=True)
     t.start()
 

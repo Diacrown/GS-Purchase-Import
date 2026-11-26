@@ -41,6 +41,9 @@ class AGLReport:
     colour: Optional[str] = None
     transparency: Optional[str] = None
     dimensions: Dimensions = field(default_factory=Dimensions)
+    # Number of stones the report covers (read off the certificate when printed).
+    # None = not shown. Used to decide SS (1 stone) vs PP (more than 1).
+    pieces: Optional[int] = None
 
     # Provenance / Treatment
     treatment: Optional[str] = None

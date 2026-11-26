@@ -1,5 +1,7 @@
 # AGL cert → EZ JEMS field mapping (v2 — against real template)
 
+> **Update 2026-11-25:** `Item #` for single stones is now a sequential stock ID; `IT` is SS/PP per row; colour modifiers go to `Remarks`; stone-type codes follow the ERP's Type list. See README "Stock IDs, SS vs PP and colour".
+
 Companion doc to `agl_extract.py`. Updated against the real EZ JEMS
 `GS_BULK_IMPORT.xlsx` template.
 

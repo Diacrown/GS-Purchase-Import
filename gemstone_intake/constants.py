@@ -6,7 +6,8 @@ from the sample row in the real template; location/supplier values flagged
 because they may vary by office.
 """
 from __future__ import annotations
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 
 
 # --- Constants populating the EZ JEMS import columns -----------------------
@@ -55,6 +56,15 @@ class ConstantsProfile:
     """
     clarity: str = CLARITY
     sbk: str = SBK
+    # NOTE: IT is no longer a constant. It is SS (single stone) or PP (parcel
+    # packet) per row — see gemstone_intake/item_type.py. Field kept so older
+    # callers that pass it still construct.
     it: str = IT
     inv_effect: int = INV_EFFECT
     lab: str = LAB_AGL
+    # How Color and Shape are written to the import file:
+    #   "code" - 3-letter codes as in the real template's sample row (RED, RND)
+    #   "name" - EZ JEMS dropdown names (Red, Round)
+    # Default "code" matches the real template; switch with ERP_VALUE_STYLE=name
+    # if a test import shows the ERP expects names.
+    value_style: str = field(default_factory=lambda: os.environ.get("ERP_VALUE_STYLE", "code").strip().lower())

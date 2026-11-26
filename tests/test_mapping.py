@@ -21,8 +21,9 @@ def _ruby_report() -> AGLReport:
 
 
 def test_mapping_happy_path_ruby():
+    # pcs=2 -> parcel packet (PP): item code built from stone/shape/colour/size.
     mr = agl_to_erp_row(
-        _ruby_report(), unit_price=300.0, fwd_loc="T", fwd_ssp="DDX",
+        _ruby_report(), unit_price=300.0, fwd_loc="T", fwd_ssp="DDX", pcs=2,
     )
     assert mr.status == "ok"
     row = mr.row

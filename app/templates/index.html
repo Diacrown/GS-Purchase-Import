@@ -536,6 +536,8 @@
           <span class="pill">FWD LOC</span>
           <span class="pill">FWD SSP</span>
           <span class="pill">Lot No</span>
+          <span class="pill">Pcs</span>
+          <span class="pill">Type</span>
         </div>
         <input type="file" id="intakeFile" accept=".xlsx" />
         <div id="fileChipWrap"></div>
@@ -549,6 +551,17 @@
         <span style="color: var(--text-subtle)">·</span>
         <a href="#" onclick="showTab('manual'); return false;">Read the manual</a>
       </div>
+
+      <div class="section-label">2 · Last stock ID in the ERP</div>
+      <div class="auth-row">
+        <label for="lastStockId">Last stock ID</label>
+        <input id="lastStockId" type="text" autocomplete="off" placeholder="e.g. T001448 — new single stones continue from here" />
+      </div>
+      <p style="font-size:12px;color:var(--text-muted);margin:-8px 0 18px;line-height:1.5">
+        Single stones (<code>SS</code>) get the next IDs after this one in the <code>Item #</code> column.
+        Parcel packets (<code>PP</code>) keep their normal item code and don't use it.
+        Enter the true last ID (include Sold / Purchased stock), fresh for every upload.
+      </p>
 
       <div class="actions">
         <button class="primary" id="goBtn" disabled>
@@ -569,6 +582,7 @@
       </div>
 
       <div class="results" id="results">
+        <div id="stockIdNote" style="display:none;margin-bottom:14px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-size:13px"></div>
         <div class="section-label">2 · Output</div>
 
         <div class="stat-row">
@@ -939,6 +953,8 @@ goBtn.addEventListener('click', async () => {
   const fd = new FormData();
   fd.append('intake', intakeInput.files[0]);
   if (apiKeyInput && apiKeyInput.value) fd.append('api_key', apiKeyInput.value);
+  const lastId = ($('lastStockId').value || '').trim();
+  if (lastId) fd.append('last_stock_id', lastId);
 
   try {
     const startResp = await fetch('/run', {
@@ -969,6 +985,15 @@ goBtn.addEventListener('click', async () => {
         <td><span class="badge ${cls}"><span class="dot"></span>${esc(r.status)}</span></td>
         <td class="warn">${esc((r.warnings || []).join('; '))}</td>`;
       tbody.appendChild(tr);
+    }
+
+    const note = $('stockIdNote');
+    if (data.stock_ids_assigned) {
+      note.style.display = 'block';
+      note.innerHTML = `Stock IDs assigned: <b>${esc(data.first_stock_id)}</b> – <b>${esc(data.last_stock_id)}</b> (${data.stock_ids_assigned} single stones). Next upload: start from <b>${esc(data.last_stock_id)}</b> unless more stock was entered in the ERP meanwhile.`;
+      $('lastStockId').value = data.last_stock_id;
+    } else {
+      note.style.display = 'none';
     }
 
     lastFileB64 = data.file_b64;

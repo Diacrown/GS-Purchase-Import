@@ -27,6 +27,8 @@ class GlossaryHit:
     raw: str
     prefix: Optional[str] = None  # for stone types — also used as Item# prefix
     shape_2digit: Optional[str] = None  # for shapes — used in Item#
+    colour_code: Optional[str] = None   # for colours — 3-letter code used in Item#
+    has_modifier: bool = False          # colour phrase has more than the base colour
 
 
 def _norm(s: Optional[str]) -> str:
@@ -44,6 +46,10 @@ def _norm(s: Optional[str]) -> str:
 
 STONE_TYPE_MAP: dict[str, tuple[str, str]] = {
     # key (lowercase)             → (ERP ST label, Item# prefix)
+    # Prefixes are the codes in EZ JEMS's own Type master list (screenshots,
+    # 2026-11-25). Only stones that exist in that list are mapped; anything
+    # else comes back unmatched (amber) instead of inventing a code the ERP
+    # doesn't have.
     "ruby":                         ("Ruby",       "RUB"),
     "sapphire":                     ("Sapphire",   "SAP"),
     "corundum sapphire":            ("Sapphire",   "SAP"),
@@ -56,31 +62,39 @@ STONE_TYPE_MAP: dict[str, tuple[str, str]] = {
     "garnet":                       ("Garnet",     "GAR"),
     "spessartite garnet":           ("Garnet",     "GAR"),
     "rhodolite garnet":             ("Garnet",     "GAR"),
-    "tsavorite garnet":             ("Garnet",     "GAR"),  # confirm
     "almandine garnet":             ("Garnet",     "GAR"),
+    "tsavorite garnet":             ("Tsavorite",  "TSAV"),
+    "tsavorite":                    ("Tsavorite",  "TSAV"),
+    "hessonite garnet":             ("Hessonite Garnet", "HGN"),
+    "hessonite":                    ("Hessonite Garnet", "HGN"),
     "tourmaline":                   ("Tourmaline", "TOU"),
     "paraiba tourmaline":           ("Tourmaline", "TOU"),  # confirm — may be own SKU
-    "rubellite":                    ("Tourmaline", "TOU"),
     "indicolite":                   ("Tourmaline", "TOU"),
-    "topaz":                        ("Topaz",      "TPZ"),
-    "spinel":                       ("Spinel",     "SPI"),
+    "rubellite":                    ("Rubellite",  "RBL"),
+    "topaz":                        ("Topaz",      "TOP"),
+    "spinel":                       ("Spinel",     "SPL"),
     "tanzanite":                    ("Tanzanite",  "TAN"),
-    "aquamarine":                   ("Aquamarine", "AQM"),
+    "aquamarine":                   ("Aquamarine", "AQU"),
     "peridot":                      ("Peridot",    "PER"),
     "alexandrite":                  ("Alexandrite","ALX"),
-    "chrysoberyl":                  ("Chrysoberyl","CBL"),
+    "chrysoberyl":                  ("Chrysoberyl","CBL"),  # CBL name unconfirmed by user
+    "beryl":                        ("Beryl",      "BER"),
     "zircon":                       ("Zircon",     "ZIR"),
     "citrine":                      ("Citrine",    "CIT"),
     "amethyst":                     ("Amethyst",   "AMY"),
-    "morganite":                    ("Morganite",  "MRG"),
-    "quartz":                       ("Quartz",     "QTZ"),
+    "ametrine":                     ("Ametrine",   "AMT"),
+    "morganite":                    ("Morganite",  "MOR"),
+    "kunzite":                      ("Kunzite",    "KUN"),
+    "quartz":                       ("Quartz",     "QUA"),
     "iolite":                       ("Iolite",     "IOL"),
-    "kyanite":                      ("Kyanite",    "KYN"),
     "opal":                         ("Opal",       "OPL"),
-    "turquoise":                    ("Turquoise",  "TRQ"),
-    "lapis lazuli":                 ("Lapis",      "LAP"),
-    "jade":                         ("Jade",       "JAD"),
     "pearl":                        ("Pearl",      "PRL"),
+    "moonstone":                    ("Moonstone",  "MON"),
+    "sunstone":                     ("Sunstone",   "SUN"),
+    "sphene":                       ("Sphene",     "SPH"),
+    "titanite":                     ("Sphene",     "SPH"),
+    "andalusite":                   ("Andalusite", "AND"),
+    "apatite":                      ("Apatite",    "APA"),
 }
 
 
@@ -148,20 +162,46 @@ SHAPE_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-def lookup_shape(shape_word: str) -> GlossaryHit:
+def _erp_shape_names() -> dict[str, str]:
+    import csv
+    from pathlib import Path
+    out: dict[str, str] = {}
+    with open(Path(__file__).parent / "data" / "shape.csv", newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            out[_norm(r["value"])] = r["value"]
+    return out
+
+
+_ERP_SHAPE_NAMES = _erp_shape_names()
+_SHAPE_NAME_ALIASES = {"trillion": "trilliant", "rose cut": "rosecut",
+                       "octagon": "octagonal", "pear shape": "pear"}
+
+
+def lookup_shape(shape_word: str, style: str = "code") -> GlossaryHit:
+    """
+    AGL shape → ERP Shape + 2-digit Item# code.
+
+    style="code": value is the 3-letter code from the real template sample (RND).
+    style="name": value is the name from EZ JEMS's Shape dropdown (Round). A
+                  shape that is not in that dropdown comes back unmatched.
+    The 2-digit Item# code is the same either way.
+    """
     key = _norm(shape_word)
-    if key in SHAPE_MAP:
-        three, two = SHAPE_MAP[key]
-        return GlossaryHit(ok=True, value=three, raw=shape_word,
-                           shape_2digit=two)
-    # first-word fallback — "Oval Mixed" / "Round Brilliant"
     first = key.split(" ", 1)[0]
-    if first in SHAPE_MAP:
-        three, two = SHAPE_MAP[first]
-        return GlossaryHit(ok=True, value=three, raw=shape_word,
-                           shape_2digit=two)
-    return GlossaryHit(ok=False, value=shape_word or "", raw=shape_word or "",
-                       shape_2digit=None)
+    hit_key = key if key in SHAPE_MAP else (first if first in SHAPE_MAP else None)
+    if hit_key is None:
+        return GlossaryHit(ok=False, value=shape_word or "", raw=shape_word or "",
+                           shape_2digit=None)
+    three, two = SHAPE_MAP[hit_key]
+    if style == "name":
+        nk = _SHAPE_NAME_ALIASES.get(key, key)
+        name = _ERP_SHAPE_NAMES.get(nk) or _ERP_SHAPE_NAMES.get(
+            _SHAPE_NAME_ALIASES.get(first, first))
+        if not name:
+            return GlossaryHit(ok=False, value=shape_word, raw=shape_word,
+                               shape_2digit=two)
+        return GlossaryHit(ok=True, value=name, raw=shape_word, shape_2digit=two)
+    return GlossaryHit(ok=True, value=three, raw=shape_word, shape_2digit=two)
 
 
 # ===========================================================================
@@ -217,22 +257,67 @@ COLOUR_MAP: dict[str, str] = {
 }
 
 
-def lookup_colour(colour_phrase: str) -> GlossaryHit:
-    if not colour_phrase:
-        return GlossaryHit(ok=False, value="", raw="")
+# ERP colour NAME (as shown in EZ JEMS's Colour dropdown) <-> BULK PI 3-letter code
+NAME_TO_CODE: dict[str, str] = {
+    "Blue": "BLU", "Red": "RED", "Pink": "PNK", "Yellow": "YLO", "Green": "GRN",
+    "Purple": "PPL", "Violet": "PPL", "White": "WHT", "Colorless": "WHT",
+    "Black": "BLK", "Orange": "ORG", "Brown": "BRN", "Champagne": "BRN",
+}
+CODE_TO_NAME: dict[str, str] = {
+    "BLU": "Blue", "RED": "Red", "PPL": "Purple", "YLO": "Yellow", "PNK": "Pink",
+    "GRN": "Green", "WHT": "White", "BLK": "Black", "ORG": "Orange", "BRN": "Brown",
+}
+
+
+def _legacy_colour_code(colour_phrase: str) -> Optional[str]:
     key = _norm(colour_phrase)
     if key in COLOUR_MAP:
-        return GlossaryHit(ok=True, value=COLOUR_MAP[key], raw=colour_phrase)
-    # longest-suffix match — strip modifiers one word at a time from the left
+        return COLOUR_MAP[key]
     words = key.split()
-    for i in range(len(words)):
+    for i in range(len(words)):          # strip modifiers from the left
         tail = " ".join(words[i:])
         if tail in COLOUR_MAP:
-            return GlossaryHit(ok=True, value=COLOUR_MAP[tail], raw=colour_phrase)
-    # single-word base match — last word
+            return COLOUR_MAP[tail]
     if words and words[-1] in COLOUR_MAP:
-        return GlossaryHit(ok=True, value=COLOUR_MAP[words[-1]], raw=colour_phrase)
-    return GlossaryHit(ok=False, value=colour_phrase, raw=colour_phrase)
+        return COLOUR_MAP[words[-1]]
+    return None
+
+
+def lookup_colour(colour_phrase: str, style: str = "code") -> GlossaryHit:
+    """
+    Map an AGL colour phrase to the ERP Colour value.
+
+    "Vivid Blue (Cornflower Blue)" -> base colour Blue. Intensity / overtone
+    words have no column in the GS_BULK_IMPORT template, so they are not
+    imported; `hit.has_modifier` tells the caller to keep the full AGL wording
+    in Remarks instead.
+
+    style="code": value is the 3-letter code used in the real template's sample
+                  row (RED, BLU, ...). This is the default.
+    style="name": value is the ERP dropdown name (Red, Blue, ...).
+    """
+    from .colour_parse import parse_colour
+
+    if not colour_phrase:
+        return GlossaryHit(ok=False, value="", raw="")
+
+    parsed = parse_colour(colour_phrase)
+    name = parsed.colour if (parsed.status == "ok" and parsed.colour) else ""
+    code = NAME_TO_CODE.get(name) if name else None
+    if not code:                         # parser found nothing usable → legacy table
+        code = _legacy_colour_code(colour_phrase)
+        if code and not name:
+            name = CODE_TO_NAME.get(code, "")
+
+    has_modifier = bool(name) and _norm(colour_phrase) != _norm(name)
+    if not name and code:
+        has_modifier = _norm(colour_phrase) != _norm(CODE_TO_NAME.get(code, ""))
+
+    value = (name if style == "name" else code)
+    if not value:
+        return GlossaryHit(ok=False, value=colour_phrase, raw=colour_phrase)
+    return GlossaryHit(ok=True, value=value, raw=colour_phrase,
+                       colour_code=code, has_modifier=has_modifier)
 
 
 # ===========================================================================

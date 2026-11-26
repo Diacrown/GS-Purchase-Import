@@ -33,10 +33,13 @@ from .extract import AGLReport, Dimensions, extract_from_html
 from .mapping import agl_to_erp_row, MappingResult
 from .item_code import build_gemstone_item_code
 from .pipeline import run_pipeline, run_pipeline_live, PipelineResult
+from .stock_id import generate_ids, parse_last_id
+from .item_type import item_type
 
 __all__ = [
     "AGLReport", "Dimensions", "extract_from_html",
     "agl_to_erp_row", "MappingResult",
     "build_gemstone_item_code",
     "run_pipeline", "run_pipeline_live", "PipelineResult",
+    "generate_ids", "parse_last_id", "item_type",
 ]

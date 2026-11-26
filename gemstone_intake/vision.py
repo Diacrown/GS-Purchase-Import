@@ -42,6 +42,7 @@ Keys:
 - treatment:      string exactly as the cert phrases it, e.g. "No Indication of Heating", "Heated", "Minor Oil"
 - origin:         string, country of origin as shown, e.g. "Burma (Myanmar)", "Sri Lanka (Ceylon)"
 - comments:       string, any additional remarks, else null
+- stone_count:    integer, how many stones / pieces this report covers if the certificate states it (e.g. "No. of stones", "Pieces", a parcel count), else null. Use 1 only if the certificate states a single stone; do not guess.
 
 Return the JSON only. No markdown fences, no explanation.
 """
@@ -311,6 +312,8 @@ def _populate(report: AGLReport, data: dict) -> AGLReport:
     report.treatment     = _coerce_string(data.get("treatment"))
     report.origin        = _coerce_string(data.get("origin"))
     report.comments      = _coerce_string(data.get("comments"))
+    n = _coerce_number(data.get("stone_count"))
+    report.pieces        = int(n) if n is not None and n >= 1 and n == int(n) else None
 
     l = _coerce_number(data.get("length_mm"))
     w = _coerce_number(data.get("width_mm"))

@@ -10,6 +10,8 @@ Endpoints:
     POST /intake/run
         multipart/form-data:
             intake:  the manager's intake .xlsx
+            last_stock_id: (optional) last stock ID already in the ERP, e.g. T001448;
+                           single stones continue from it
             responses_zip: zip of {ReportNo}.html (or .json) files produced
                            by the fetcher
         returns: the EZ JEMS import .xlsx
@@ -58,7 +60,11 @@ def run_intake():
                     dst.write(src.read())
 
         out_path = tmp_path / "ezjems_import.xlsx"
-        result = run_pipeline(intake_path, agl_dir, out_path)
+        last_id = (request.form.get("last_stock_id") or "").strip() or None
+        try:
+            result = run_pipeline(intake_path, agl_dir, out_path, last_stock_id=last_id)
+        except ValueError as e:
+            abort(400, str(e))
 
         buf = io.BytesIO(out_path.read_bytes())
         buf.seek(0)

@@ -8,6 +8,16 @@ Manager drops a short Excel (Report No + Password + Unit Price + per-stone FWD L
 
 ---
 
+## Stock IDs, SS vs PP and colour (2026-11-25)
+
+- **Column K (`Item #`) for single stones.** The manager enters the last stock ID already in the ERP (e.g. `T001448`) on the upload page (or `--last-stock-id` on the CLI). Every single stone (`IT = SS`) then gets the next ID in intake order (`T001449`, `T001450`, …), keeping the prefix and zero-padding. Failed rows don't use up IDs. Enter the true last ID (include Sold / Purchased stock) and refresh it per upload; the page shows the range assigned and pre-fills the next start. Without a last ID, single-stone Item # is left blank and the row is flagged amber.
+- **`IT` is SS or PP per row**, no longer a constant. One stone under the certificate = **SS**; more than one = **PP** (parcel packet, keeps the BULK PI item code). Piece count: optional `Pcs` column in the intake Excel, else the stone count Gemini reads off the certificate, else SS. `Type` (SS/PP) overrides both. If Excel `Pcs` and the certificate count disagree the row is flagged amber.
+- **Colour.** `"Vivid Blue (Cornflower Blue)"` → `Color` = Blue (BLU). The template has no intensity/overtone column, so the full AGL wording is written to `Remarks` whenever it says more than the base colour. Same wording always maps the same way.
+- **`ERP_VALUE_STYLE`** (`code` default | `name`): `code` writes `Color`/`Shape` as the 3-letter codes in the real template's sample row (BLU, OVL); `name` writes EZ JEMS dropdown names (Blue, Oval). Flip it if a test import shows the ERP expects names.
+- **Stone-type codes** now match EZ JEMS's own Type list (TOP, SPL, AQU, MOR, QUA, RBL, TSAV, HGN, …). Stones with no code in that list (kyanite, turquoise, jade, lapis) come back unmatched (amber) rather than inventing a code. Master lists transcribed from EZ JEMS live in `gemstone_intake/data/*.csv`.
+
+---
+
 ## Status
 
 ~90% complete. End-to-end pipeline runs green on the bulk demo (15 stones, 14 ok + 1 amber). Three stubs remain, each replaceable in one file without touching callers — see [docs/ERP_FIELD_MAPPING.md](docs/ERP_FIELD_MAPPING.md).
@@ -24,7 +34,7 @@ Manager drops a short Excel (Report No + Password + Unit Price + per-stone FWD L
 
 ```
 Manager's intake Excel
-[Report No | Password | Unit Price | FWD LOC | FWD SSP | Lot No?]
+[Report No | Password | Unit Price | FWD LOC | FWD SSP | Lot No? | Pcs? | Type?]
           │
           ▼
 gemstone_intake.fetch.fetch_report_image(report_no, password)
@@ -45,7 +55,8 @@ glossaries + constants layer
           │
           ▼
 item_code.build_gemstone_item_code()
-    • generates Item # (e.g. RUB10RED55)
+    • SS (1 stone): Item # = next sequential stock ID after the last ERP ID (e.g. T001449)
+    • PP (parcel, >1 stone): Item # = BULK PI item code (e.g. RUB10RED55)
           │
           ▼
 pipeline.write_output()

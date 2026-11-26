@@ -19,7 +19,7 @@ def test_stone_type_species_fallback():
     assert h.ok and h.prefix == "SAP"
 
 def test_stone_type_unknown():
-    h = lookup_stone_type("Moonstone Variety XYZ")
+    h = lookup_stone_type("Kyanite Variety XYZ")
     assert not h.ok
     assert h.prefix is None
 
